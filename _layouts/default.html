@@ -52,7 +52,7 @@
   </header>
 
   <div class="instrument">
-    <canvas id="strings" role="img" aria-label="Six guitar strings. Move across them to pluck."></canvas>
+    <canvas id="strings" role="img" aria-label="Six guitar strings. Move across them to pluck a short chord."></canvas>
   </div>
 
   <main id="content">
@@ -85,17 +85,8 @@
     </div>
   </footer>
 
-  <nav class="dock-nav" aria-label="Sections">
-    <a href="{{ '/' | relative_url }}">Home</a>
-    <a href="{{ '/projects' | relative_url }}">Projects</a>
-    <a href="{{ '/notes' | relative_url }}">Notes</a>
-    <a href="{{ '/classes-i-have-taken' | relative_url }}">Classes</a>
-    <a href="{{ '/music-repertoire' | relative_url }}">Music</a>
-    <a href="{{ '/skills-interests' | relative_url }}">Skills</a>
-  </nav>
-
   <div class="earth-dock">
-    <canvas id="earth" aria-label="Rotating dark globe. White dots mark major cities in countries Eugenio has visited. Blue pins mark trips he wants to take."></canvas>
+    <canvas id="earth" tabindex="0" aria-label="Rotating dark globe. White dots mark major cities in countries Eugenio has visited. Blue pins mark trips he wants to take. Hover to enlarge."></canvas>
     <p class="earth-caption" id="earthCaption">White dots: cities I’ve been to. Blue pins: trips I want to take.</p>
   </div>
 

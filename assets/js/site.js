@@ -48,7 +48,7 @@
   }
 
   var here = location.pathname.replace(/\/$/, "") || "/";
-  document.querySelectorAll(".primary-nav a, .dock-nav a").forEach(function (a) {
+  document.querySelectorAll(".primary-nav a").forEach(function (a) {
     var path = (a.pathname || "").replace(/\/$/, "") || "/";
     if (path === here) a.setAttribute("aria-current", "page");
   });
@@ -333,16 +333,104 @@
     raf = requestAnimationFrame(frame);
   }
 
+  var chordString = -1;
+  var audioCtx = null;
+  var audioTimer = 0;
+  var audioPlay = 0;
+  var CHORDS = [
+    [82.41, 123.47, 164.81, 196.00, 246.94, 329.63],
+    [110.00, 164.81, 220.00, 261.63, 329.63],
+    [146.83, 220.00, 293.66, 369.99],
+    [98.00, 123.47, 146.83, 196.00, 246.94, 392.00],
+    [130.81, 164.81, 196.00, 261.63, 329.63],
+    [82.41, 123.47, 164.81, 207.65, 246.94, 329.63]
+  ];
+
+  function pluckBuffer(ctx, freq) {
+    var rate = ctx.sampleRate;
+    var dur = 1.05;
+    var len = Math.floor(rate * dur);
+    var buf = ctx.createBuffer(1, len, rate);
+    var data = buf.getChannelData(0);
+    var period = Math.max(2, Math.round(rate / freq));
+    var n;
+    for (n = 0; n < period; n++) data[n] = (Math.random() * 2 - 1) * 0.55;
+    for (n = period; n < len; n++) {
+      var a = data[n - period];
+      var b = data[n - period + 1] || a;
+      data[n] = (a + b) * 0.496;
+    }
+    var attack = Math.min(90, len);
+    for (n = 0; n < attack; n++) data[n] *= n / attack;
+    return buf;
+  }
+
+  var pendingChord = -1;
+
+  function restAudio(id) {
+    if (audioTimer) clearTimeout(audioTimer);
+    audioTimer = setTimeout(function () {
+      audioTimer = 0;
+      if (id !== audioPlay) return;
+      if (!audioCtx || audioCtx.state === "closed") return;
+      var dying = audioCtx;
+      audioCtx = null;
+      dying.close();
+    }, 1400);
+  }
+
+  function startChord(ctx, index) {
+    var freqs = CHORDS[index] || CHORDS[0];
+    var now = ctx.currentTime;
+    var filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(2400, now);
+    filter.Q.setValueAtTime(0.6, now);
+    var master = ctx.createGain();
+    master.gain.setValueAtTime(0.42, now);
+    filter.connect(master);
+    master.connect(ctx.destination);
+    freqs.forEach(function (freq, n) {
+      var src = ctx.createBufferSource();
+      src.buffer = pluckBuffer(ctx, freq);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.72, now);
+      src.connect(g);
+      g.connect(filter);
+      src.start(now + n * 0.022);
+      src.stop(now + 1.08);
+    });
+    restAudio(++audioPlay);
+  }
+
+  function playChord(index) {
+    if (reduce) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx || audioCtx.state === "closed") audioCtx = new AC();
+    var ctx = audioCtx;
+    if (ctx.state === "running") {
+      pendingChord = -1;
+      startChord(ctx, index);
+      return;
+    }
+    pendingChord = index;
+    var attempt = ctx.resume();
+    if (attempt && attempt.then) {
+      attempt.then(function () {
+        if (ctx.state !== "running" || pendingChord !== index) return;
+        pendingChord = -1;
+        startChord(ctx, index);
+      }).catch(function () {
+        pendingChord = index;
+      });
+    }
+  }
+
   function pointer(ev) {
     var rect = canvas.getBoundingClientRect();
     var x = ev.clientX - rect.left;
     var py = ev.clientY - rect.top;
-    if (lastX < 0) {
-      lastX = x;
-      lastY = py;
-      return;
-    }
-    var dy = py - lastY;
     var sIndex = -1;
     var best = 18;
     for (s = 0; s < STRINGS; s++) {
@@ -352,6 +440,16 @@
         sIndex = s;
       }
     }
+    if (sIndex >= 0 && sIndex !== chordString) {
+      chordString = sIndex;
+      playChord(sIndex);
+    }
+    if (lastX < 0) {
+      lastX = x;
+      lastY = py;
+      return;
+    }
+    var dy = py - lastY;
     if (sIndex >= 0 && (dy > 0.4 || dy < -0.4)) {
       var nutX = width > 80 ? 28 : 8;
       var bridgeX = width > 80 ? width - 28 : width - 8;
@@ -372,6 +470,7 @@
   function leave() {
     lastX = -1;
     lastY = -1;
+    chordString = -1;
   }
 
   resize();
@@ -381,6 +480,9 @@
     canvas.addEventListener("pointermove", pointer, { passive: true });
     canvas.addEventListener("pointerdown", pointer, { passive: true });
     canvas.addEventListener("pointerleave", leave);
+    document.addEventListener("pointerdown", function () {
+      if (pendingChord >= 0) playChord(pendingChord);
+    }, { passive: true });
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) return;
       if (raf) cancelAnimationFrame(raf);

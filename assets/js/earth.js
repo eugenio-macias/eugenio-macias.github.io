@@ -284,4 +284,10 @@
 
   draw();
   if (!reduce) start();
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () {
+      frame = null;
+      draw();
+    }).observe(canvas);
+  }
 })();
